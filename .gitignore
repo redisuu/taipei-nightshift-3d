@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+*.docx
+超商遊戲_完整交接包.zip
+ALL_SOURCE_CODE.md
+.env
+.env.local

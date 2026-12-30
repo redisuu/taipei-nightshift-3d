@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>超商大夜班 3D：台北街頭活網模擬器</title>
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <!-- Loading Screen -->
+  <div id="loading-screen">
+    <div class="loading-card">
+      <div class="loading-badge">TAIPEI NIGHT SHIFT 3D</div>
+      <h1>超商大夜班 3D：台北街頭活網模擬器</h1>
+      <p id="loading-status">正在載入台北超商 3D 場景與 PBR 材質...</p>
+      <div class="progress-track">
+        <div id="loading-bar" class="progress-fill"></div>
+      </div>
+      <div id="loading-percent">0%</div>
+    </div>
+  </div>
+
+  <!-- Pointer Lock Overlay (Click to Play / Pause) -->
+  <div id="pause-overlay" class="hidden">
+    <div class="pause-card">
+      <div class="brand-strip"><span></span><span></span><span></span></div>
+      <h2>超商大夜班 3D：台北街頭活網模擬器</h2>
+      <p class="subtitle">點擊畫面鎖定滑鼠視角（按 <code>ESC</code> 釋放游標操作商店／結帳面板）</p>
+      <div class="controls-grid">
+        <div><kbd>W A S D</kbd> 移動（嚴格零穿模）</div>
+        <div><kbd>滑鼠</kbd> 自由轉動視角（標準 Pointer Lock）</div>
+        <div><kbd>左鍵</kbd> 拿起／互動／空手搧巴掌／武器開火</div>
+        <div><kbd>按住左鍵</kbd>（拿著商品時）蓄力舉起並放開丟出</div>
+        <div><kbd>F</kbd> 放下／歸還手中物品（掃碼機／武器架）</div>
+        <div><kbd>B</kbd> / <kbd>TAB</kbd> 開啟右上角經營商店</div>
+      </div>
+      <div class="sens-row">
+        <label for="sens-slider">🖱️ 滑鼠視角靈敏度：<strong id="sens-val">1.0x</strong></label>
+        <input id="sens-slider" type="range" min="0.4" max="3.0" step="0.1" value="1.0" />
+      </div>
+      <div class="rules-note">
+        <strong>嚴格單手單物規則：</strong>沒有底部工具列、右鍵無功能！手上一次只能拿一樣東西（空手、掃碼機、單件商品、或櫃檯下武器架上的單把武器）。<br/>
+        <strong>生存提示：</strong>後段關卡可在右上角商店解鎖重型武器（水槍／手槍／雷射槍／火箭炮），用來對抗店長 BOSS 與警察 BOSS！
+      </div>
+      <button id="btn-resume" class="primary-btn">進入大夜班（鎖定滑鼠）</button>
+    </div>
+  </div>
+
+  <!-- 3D Viewport Container -->
+  <div id="game-container"></div>
+
+  <!-- Crosshair, Hitmarker & Throw Charge Bar -->
+  <div id="crosshair" class="hidden">
+    <div class="crosshair-dot"></div>
+    <div id="hitmarker" class="hitmarker"></div>
+    <div id="charge-bar-wrap" class="charge-bar-wrap hidden">
+      <div id="charge-bar-fill" class="charge-bar-fill"></div>
+    </div>
+  </div>
+
+  <!-- Interaction Prompt -->
+  <div id="interact-prompt" class="hidden">
+    <span id="interact-key">E</span>
+    <span id="interact-text">互動</span>
+  </div>
+
+  <!-- Top-Left Minimal HUD -->
+  <div id="hud-top-left" class="hidden">
+    <div class="hud-pill cash-pill">
+      <span class="label">營業額</span>
+      <span id="hud-cash" class="value">$0</span>
+    </div>
+    <div class="hud-pill level-pill">
+      <span class="label">第 <strong id="hud-level">1</strong> 關</span>
+      <span id="hud-goal" class="sub">目標 $500</span>
+    </div>
+    <div class="hud-pill rating-pill">
+      <span class="label">負評</span>
+      <span id="hud-neg" class="value">0 / 5</span>
+    </div>
+    <div class="hud-pill hp-pill">
+      <span class="label">店員血量</span>
+      <div class="mini-bar"><div id="hud-player-hp" style="width:100%"></div></div>
+    </div>
+  </div>
+
+  <!-- Top-Center Held Item Indicator (Single-Hand Rule, NO bottom hotbar) -->
+  <div id="hud-hand" class="hidden">
+    <span class="hand-label">目前手持</span>
+    <span id="hud-hand-name">空手</span>
+    <span id="hud-hand-hint"></span>
+  </div>
+
+  <!-- Boss HP Bar -->
+  <div id="boss-hud" class="hidden">
+    <div class="boss-title-row">
+      <span id="boss-name">BOSS</span>
+      <span id="boss-hp-text">2000 / 2000</span>
+    </div>
+    <div class="boss-bar-track">
+      <div id="boss-bar-fill"></div>
+    </div>
+    <div id="boss-tip" class="boss-tip">提示：後續關卡可在商店解鎖重型武器對抗 BOSS！</div>
+  </div>
+
+  <!-- Placement Mode Banner -->
+  <div id="placement-banner" class="hidden">
+    <span>擺放模式：<strong id="placement-target-name">貨架</strong>｜<kbd>左鍵</kbd> 確認（綠可放／紅禁止）｜<kbd>G</kbd> 格點吸附｜<kbd>R</kbd> 旋轉 90°｜<kbd>ESC</kbd> 取消還原</span>
+  </div>
+
+  <!-- Top-Right Persistent Store Management Button & Panel -->
+  <div id="store-panel-wrapper" class="hidden">
+    <div class="top-right-actions">
+      <button id="btn-repair-scene" class="utility-btn hidden" title="修復被火箭炮炸毀的場景物件">🔧 一鍵修復場景</button>
+      <button id="btn-toggle-shop" class="shop-toggle-btn">🏪 經營商店 <span class="kbd-mini">B</span></button>
+    </div>
+    <aside id="shop-panel" class="shop-panel collapsed">
+      <div class="shop-header">
+        <div>
+          <h3>超商經營系統</h3>
+          <small id="shop-level-desc">Lv.1 新手大夜班</small>
+        </div>
+        <button id="btn-close-shop" class="icon-btn">✕</button>
+      </div>
+      <div class="shop-tabs">
+        <button class="shop-tab active" data-tab="products">商品＆定價</button>
+        <button class="shop-tab" data-tab="facilities">貨架＆設施</button>
+        <button class="shop-tab" data-tab="weapons">重型武器</button>
+      </div>
+      <div id="shop-content" class="shop-content"></div>
+    </aside>
+  </div>
+
+  <!-- Toast / Live Meme Feed -->
+  <div id="toast-container"></div>
+
+  <!-- Floating 3D Speech Bubbles & Damage Numbers Layer -->
+  <div id="world-overlay"></div>
+
+  <!-- Cash Register Modal (Realistic NTD Checkout) -->
+  <div id="register-modal" class="modal-backdrop hidden">
+    <div class="modal-card register-card">
+      <div class="modal-header">
+        <h3>💵 收銀機抽屜（擬真台幣找零）</h3>
+        <button id="btn-close-register" class="icon-btn">✕</button>
+      </div>
+      <div class="register-summary">
+        <div class="reg-row"><span>已掃描商品總額：</span><strong id="reg-total">$0</strong></div>
+        <div class="reg-row"><span>客人付款金額：</span><strong id="reg-paid">$0</strong></div>
+        <div class="reg-row highlight"><span>應找零金額：</span><strong id="reg-due">$0</strong></div>
+        <div class="reg-row"><span>你目前拿出的找零：</span><strong id="reg-given" class="given-val">$0</strong></div>
+      </div>
+      <div class="ntd-grid">
+        <button class="ntd-btn bill-1000" data-val="1000">$1000</button>
+        <button class="ntd-btn bill-500" data-val="500">$500</button>
+        <button class="ntd-btn bill-100" data-val="100">$100</button>
+        <button class="ntd-btn coin-50" data-val="50">$50</button>
+        <button class="ntd-btn coin-10" data-val="10">$10</button>
+        <button class="ntd-btn coin-5" data-val="5">$5</button>
+        <button class="ntd-btn coin-1" data-val="1">$1</button>
+        <button class="ntd-btn clear-btn" id="btn-reg-clear">歸零</button>
+      </div>
+      <div class="register-actions">
+        <button id="btn-reg-collect" class="action-btn green">1. 收取客人現金</button>
+        <button id="btn-reg-confirm" class="action-btn blue" disabled>2. 交付找零完成結帳</button>
+        <button id="btn-reg-refuse" class="action-btn red">😈 故意不找錢／黑吃黑（會報警！）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Microwave Request Modal -->
+  <div id="microwave-modal" class="modal-backdrop hidden">
+    <div class="modal-card micro-card">
+      <h3>🍱 客人要求幫忙微波便當</h3>
+      <p id="micro-customer-line">「店員不好意思，這個便當可以幫我按 7 號微波一下嗎？」</p>
+      <div class="micro-actions">
+        <button id="btn-micro-yes" class="action-btn green">🔥 幫他拿去微波（+小費 $30）</button>
+        <button id="btn-micro-no" class="action-btn red">🤬 叫他自己回家微波！（+1 負評）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Police Fine Modal -->
+  <div id="police-fine-modal" class="modal-backdrop hidden">
+    <div class="modal-card police-card">
+      <h3>🚨 台北大安分局員警到場！</h3>
+      <p>「有人報案你收錢不找零涉嫌侵占！依法開罰 <strong>$1,000</strong>，你要現在繳清還是跟我回警局？」</p>
+      <div class="micro-actions">
+        <button id="btn-pay-fine" class="action-btn blue">💸 乖乖繳交 $1,000 罰金</button>
+        <button id="btn-refuse-fine" class="action-btn red">🔫 拒繳罰金！開戰警察 BOSS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Parody Magazine Reader Modal -->
+  <div id="magazine-modal" class="modal-backdrop hidden">
+    <div class="modal-card mag-card">
+      <div class="modal-header">
+        <h3>🔞 大夜班限定書報架（活網聖光特刊）</h3>
+        <button id="btn-close-mag" class="icon-btn">✕</button>
+      </div>
+      <div class="mag-spread">
+        <canvas id="mag-canvas" width="760" height="460"></canvas>
+      </div>
+      <div class="mag-nav">
+        <button id="btn-mag-prev" class="utility-btn">◀ 上一頁</button>
+        <span id="mag-page-label">第 1 / 4 頁</span>
+        <button id="btn-mag-next" class="utility-btn">下一頁 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Boss Defeat / Retry Level Modal -->
+  <div id="defeat-modal" class="modal-backdrop hidden">
+    <div class="modal-card defeat-card">
+      <h3 id="defeat-title">💀 你被擊倒了！</h3>
+      <p id="defeat-desc">大夜班宣告失敗，將從本關重新開始。別忘了在後續關卡購買重型武器反擊！</p>
+      <button id="btn-retry-level" class="primary-btn">從本關重新開始</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
